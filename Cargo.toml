@@ -58,6 +58,9 @@ schemars = "1"
 
 # Scoring + CLI.
 regex = "1"
+# Word-diff similarity for the `similar_to` scorer (optional `similarity`
+# feature of mira-eval only). Default features off: no version store.
+llm-diff = { version = "0.3", default-features = false }
 clap = { version = "4", features = ["derive"] }
 # Live progress bar for the host runner (TTY only; hidden in CI/non-TTY).
 indicatif = "0.18"

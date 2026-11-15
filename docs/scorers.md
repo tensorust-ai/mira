@@ -69,6 +69,7 @@ no provider credentials stays green: every judge case is simply N/A.
 | `equals(s)` | the final response equals `s` (trimmed, case-insensitive) |
 | `regex(p)` | the final response matches regex `p` |
 | `matches_expected()` | the final response equals the sample's string `expected` |
+| `similar_to(s, min)` | graded: the word-diff ratio between the final response and `s` (trimmed) is at least `min`; a failure lists only the changed words. Needs the `similarity` feature; Rust only |
 | `json_valid()` | the final response parses as JSON |
 | `json_field_equals(k, v)` | the response is a JSON object with top-level `k == v` |
 

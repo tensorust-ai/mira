@@ -33,6 +33,9 @@ schema = ["dep:schemars"]
 # The schema generator builds *without* this feature, so unstable additions
 # never reach the committed `schema/` artifacts until they're promoted.
 protocol-unstable = []
+# The `similar_to` scorer: graded word-diff similarity against an expected
+# answer (via llm-diff). Off by default so the core stays dep-light.
+similarity = ["dep:llm-diff"]
 
 [dependencies]
 async-trait.workspace = true
@@ -48,3 +51,5 @@ tempfile.workspace = true
 mira-macros = { workspace = true, optional = true }
 # Optional: JSON Schema derives, enabled by the `schema` feature.
 schemars = { workspace = true, optional = true }
+# Optional: word-diff similarity, enabled by the `similarity` feature.
+llm-diff = { workspace = true, optional = true }

@@ -26,6 +26,7 @@ Public entry: [Evaluation coverage, comparisons, and grader calibration](https:/
 
 - `HostedAgent` (in `mira-publish-everruns`) runs samples against an agent deployed on Everruns through its Agent Execution API, one session per sample, with per-target routing for model matrices.
 - `--everruns-experiment NAME` publishes a run into an Everruns experiment, one variant per target, compared there case by case with the experiment's other variants.
+- `similar_to(expected, min_ratio)` scorer (behind the opt-in `similarity` feature): a graded word-diff similarity check for answers that may drift in wording. Failing reasons list only the changed words instead of both full responses.
 
 ### Changed
 

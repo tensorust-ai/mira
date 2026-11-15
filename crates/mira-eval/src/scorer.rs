@@ -16,7 +16,9 @@
 //! list in `tests/scorer_parity.rs` (which fails until a vector exists). See
 //! `specs/sdks.md` for the full maintenance rule. The closure [`scorer`] and
 //! the LLM-judge [`model_graded`] are intentionally *not* mirrored — neither is
-//! a deterministic, language-portable spec.
+//! a deterministic, language-portable spec. Neither is the feature-gated
+//! `similar_to` (`similarity` feature): its ratio is defined by a word-level
+//! Myers diff implementation, not a spec an SDK can mirror exactly.
 //!
 //! [`Eval`]: crate::eval::Eval
 
@@ -143,6 +145,57 @@ pub fn matches_expected() -> Box<dyn Scorer> {
         Some(expected) => Score::fail("matches_expected", format!("expected {expected:?}")),
         None => Score::fail("matches_expected", "sample has no string expected answer"),
     })
+}
+
+/// Graded similarity to `expected`: the score's value is the word-level diff
+/// ratio (2 * matched words / total words, `0.0..=1.0`) between the trimmed
+/// final response and the trimmed `expected`; passes when it is at least
+/// `min_ratio`. Case-sensitive and order-aware. For answers that are allowed
+/// to drift in wording where [`equals`] is too strict. A failing reason lists
+/// only the changed words (`-old`/`+new`), not both full texts.
+///
+/// Needs the `similarity` feature. Rust-only: not mirrored in the SDKs.
+#[cfg(feature = "similarity")]
+pub fn similar_to(expected: impl Into<String>, min_ratio: f64) -> Box<dyn Scorer> {
+    // Cap on changed words quoted in a failing reason, so a long transcript
+    // never turns into a wall of text in the report.
+    const MAX_CHANGES: usize = 8;
+    let expected = expected.into();
+    scorer(
+        format!("similar_to({expected:?}, {min_ratio})"),
+        move |_, t| {
+            let diff = llm_diff::TextDiff::compute_words(expected.trim(), t.final_response.trim());
+            let ratio = diff.ratio();
+            if ratio >= min_ratio {
+                return Score::graded(
+                    "similar_to",
+                    ratio,
+                    min_ratio,
+                    format!("ratio {ratio:.3} >= {min_ratio}"),
+                );
+            }
+            let changes: Vec<String> = diff
+                .changes()
+                .filter(|op| !op.text().trim().is_empty())
+                .map(|op| format!("{}{:?}", op.kind(), op.text()))
+                .collect();
+            let mut shown = changes
+                .iter()
+                .take(MAX_CHANGES)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(" ");
+            if changes.len() > MAX_CHANGES {
+                shown.push_str(&format!(" (+{} more)", changes.len() - MAX_CHANGES));
+            }
+            Score::graded(
+                "similar_to",
+                ratio,
+                min_ratio,
+                format!("ratio {ratio:.3} < {min_ratio}; changed: {shown}"),
+            )
+        },
+    )
 }
 
 /// Passes if a file at `path` exists in the subject's captured workspace, and
@@ -813,6 +866,29 @@ mod tests {
         assert!(run(matches_expected(), &s).await.pass);
         let s2 = Sample::new("b", "q"); // no expected answer
         assert!(!run(matches_expected(), &s2).await.pass);
+    }
+
+    #[cfg(feature = "similarity")]
+    #[tokio::test]
+    async fn similar_to_scorer() {
+        let s = Sample::new("a", "q");
+        // Identical after trimming: full marks.
+        let hit = run(similar_to("  The answer is 42.  ", 0.9), &s).await;
+        assert!(hit.pass);
+        assert_eq!(hit.value, 1.0);
+        // One word off out of four: still close enough.
+        let near = run(similar_to("The answer is 41.", 0.7), &s).await;
+        assert!(near.pass, "{}", near.reason);
+        assert!(near.value < 1.0);
+        // Same input, stricter bar: fails, and the reason names only the change.
+        let miss = run(similar_to("The answer is 41.", 0.95), &s).await;
+        assert!(!miss.pass);
+        assert!(miss.value > 0.0 && miss.value < 0.95);
+        assert!(miss.reason.contains(r#"-"41.""#), "{}", miss.reason);
+        assert!(miss.reason.contains(r#"+"42.""#), "{}", miss.reason);
+        assert!(!miss.reason.contains("answer"), "{}", miss.reason);
+        // Nothing in common.
+        assert!(!run(similar_to("completely different", 0.5), &s).await.pass);
     }
 
     #[tokio::test]
